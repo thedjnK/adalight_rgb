@@ -134,6 +134,7 @@
 
 	cdc_acm_uart: cdc_acm_uart {
 		compatible = "zephyr,cdc-acm-uart";
+		status = "okay";
 	};
 };
 
@@ -145,17 +146,19 @@
 
 &flash0 {
 	partitions {
-		compatible = "fixed-partitions";
 		#address-cells = <1>;
 		#size-cells = <1>;
+		ranges;
 
 		boot_partition: partition@0 {
+			compatible = "zephyr,mapped-partition";
 			label = "mcuboot";
 			reg = <0x00000000 0x00008c00>;
 			read-only;
 		};
 
 		slot0_partition: partition@8c00 {
+			compatible = "zephyr,mapped-partition";
 			label = "image-0";
 			reg = <0x00008c00 0x00007400>;
 		};

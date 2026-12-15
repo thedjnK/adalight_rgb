@@ -26,5 +26,6 @@
 / {
 	aliases {
 		led-strip = &led_strip;
+		usb-cdc = &cdc_acm_uart;
 	};
 };

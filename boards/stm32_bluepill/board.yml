@@ -1,0 +1,6 @@
+board:
+  name: stm32_bluepill
+  full_name: STM32 bluepill
+  vendor: others
+  socs:
+    - name: stm32f103x8
