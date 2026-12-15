@@ -6,16 +6,13 @@ manifest:
   projects:
     - name: zephyr
       remote: zephyr
-      revision: v3.5-branch
+      revision: v4.5-branch
       import:
         name-allowlist:
-          - cmsis
+          - cmsis_6
           - hal_nordic
           - hal_stm32
-          - mbedtls
-          - mcuboot
-          - tinycrypt
-          - zcbor
+#          - picolibc
 
   self:
     path: adalight_rgb

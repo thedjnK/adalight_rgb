@@ -1,12 +1,14 @@
 menu "Adalight RGB configuration"
 
-config USB_DEVICE_PID
-	default 0x0001
+#config USB_DEVICE_PID
+#	default 0x0001
 
 module = ADALIGHT_RGB
 module-str = ADALIGHT_RGB
 source "subsys/logging/Kconfig.template.log_config"
 
 endmenu
+
+source "samples/subsys/usb/common/Kconfig.sample_usbd"
 
 source "Kconfig.zephyr"
