@@ -12,7 +12,7 @@ manifest:
           - cmsis_6
           - hal_nordic
           - hal_stm32
-#          - picolibc
+          - picolibc
 
   self:
     path: adalight_rgb

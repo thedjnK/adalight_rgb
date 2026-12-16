@@ -11,8 +11,6 @@
 
 LOG_MODULE_REGISTER(usb, CONFIG_ADALIGHT_RGB_LOG_LEVEL);
 
-static struct usbd_context usb_context;
-
 static const char *const blocklist[] = {
 	NULL,
 };
@@ -23,7 +21,7 @@ static const char *const blocklist[] = {
  * Zephyr project vendor ID must not be used outside of Zephyr samples.
  */
 USBD_DEVICE_DEFINE(usb_context,
-		   DEVICE_DT_GET(DT_ALIAS(usb_cdc)),
+		   DEVICE_DT_GET(DT_PARENT(DT_ALIAS(usb_cdc))),
 		   CONFIG_SAMPLE_USBD_VID, CONFIG_SAMPLE_USBD_PID);
 
 USBD_DESC_LANG_DEFINE(sample_lang);
@@ -60,7 +58,7 @@ USBD_DESC_BOS_DEFINE(sample_usbext, sizeof(bos_cap_lpm), &bos_cap_lpm);
 
 static void sample_msg_cb(struct usbd_context *const ctx, const struct usbd_msg *msg);
 
-int usb_device_setup(void)
+int light_usb_device_setup(void)
 {
 	int err;
 
