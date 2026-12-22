@@ -23,6 +23,12 @@
 	};
 };
 
+&cdc_acm_uart {
+	tx-fifo-size = <128>;
+	rx-fifo-size = <384>;
+};
+
+
 / {
 	aliases {
 		led-strip = &led_strip;
