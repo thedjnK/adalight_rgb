@@ -1,3 +1,4 @@
+//TODO: investigate why it seems to lock up randomly after e.g. 20 minutes and stop outputting anything, USB CDC ACM is stuck
 /*
  * Copyright (c) 2022-2026, Jamie M.
  *
@@ -58,6 +59,7 @@ static struct k_timer load_next_buffer_timer;
 
 /* Will log and output details on interrupts handled */
 #define CALL_DEBUGGING
+//#define FPS_DEBUGGING
 
 #ifdef CALL_DEBUGGING
 #define CALL_DEBUGGING_TIME K_SECONDS(180)
@@ -98,6 +100,7 @@ static void interrupt_handler(const struct device *dev, void *user_data)
 
 			recv_len = uart_fifo_read(dev, buffer, len);
 
+//TODO: get rid of ring buffer and replace with normal buffer
 			rb_len = ring_buf_put(&ringbuf, buffer, recv_len);
 
 			if (rb_len < recv_len) {
@@ -119,6 +122,7 @@ static void interrupt_handler(const struct device *dev, void *user_data)
 					continue;
 				}
 
+//TODO: see if implementing custom protocol in prismatik is better idea. Commands: set fps, set LEDs, turn LEDs off
 				if (buffer[i] == 'A' && buffer[i+1] == 'd' && buffer[i+2] == 'a' && buffer[i+5] == (buffer[i+3] ^ buffer[i+4] ^ 0x55)) {
 					/* Received valid header, check for number of LEDs */
 					uint16_t led_count = ((((uint16_t)buffer[i+3]) << 8) | (uint16_t)buffer[i+4]) + 1;
@@ -132,11 +136,8 @@ static void interrupt_handler(const struct device *dev, void *user_data)
 						led_count = LED_STRIP_PIXELS;
 					}
 
-//move below code to main function
-//then add code that does average, data input of 15fps -> output 2x = 30fps
-
-load_from_true_buffer = true;
-k_sem_give(&data_ready_sem);
+					load_from_true_buffer = true;
+					k_sem_give(&data_ready_sem);
 				} else {
 					if (buffer[i] == 'A' && buffer[i+1] == 'd' && buffer[i+2] == 'a' && buffer[i+5] != (buffer[i+3] ^ buffer[i+4] ^ 0x55)) {
 						LOG_ERR("Invalid checksum: %02x, expected: %02x", buffer[i+5], (buffer[i+3] ^ buffer[i+4] ^ 0x55));
@@ -176,7 +177,9 @@ static void call_debugging_output(struct k_timer *timer_id)
 	if (rb_len > 0) {
 		LOG_HEXDUMP_ERR(output_buffer, rb_len, "data");
 	}
-heap_debug();
+
+//TODO: add define check
+	heap_debug();
 }
 #endif
 
@@ -188,8 +191,6 @@ int main(void)
 	int ret;
 	const struct device *usb_cdc = DEVICE_DT_GET(USB_CDC_NODE);
 	uint16_t led_count = 0;
-
-k_timer_init(&load_next_buffer_timer, load_next_buffer, NULL);
 
 	if (!device_is_ready(usb_cdc)) {
 		LOG_ERR("CDC ACM device is not ready");
@@ -204,6 +205,8 @@ k_timer_init(&load_next_buffer_timer, load_next_buffer, NULL);
 
 	ring_buf_init(&ringbuf, sizeof(ring_buffer), ring_buffer);
 
+	k_timer_init(&load_next_buffer_timer, load_next_buffer, NULL);
+
 	/* Delay a short time for USB setup to complete */
 	k_busy_wait(500000);
 
@@ -215,10 +218,12 @@ k_timer_init(&load_next_buffer_timer, load_next_buffer, NULL);
 	k_timer_start(&call_debugging_timer, CALL_DEBUGGING_TIME, CALL_DEBUGGING_TIME);
 #endif
 
-int32_t uptimes[8];
-//uint32_t uptimes[16];
-uint8_t current_uptime = 0;
-uint32_t wait_time = 25000/4;
+//TODO: move to top of scope
+//	uint32_t uptimes[8];
+	uint32_t uptimes[16];
+	uint8_t current_uptime = 0;
+//TODO: move to defines
+	uint32_t wait_time = 25000/4;
 
 	while (1) {
 		int rc;
@@ -226,23 +231,25 @@ uint32_t wait_time = 25000/4;
 
 		k_sem_take(&data_ready_sem, K_FOREVER);
 
-		if (load_from_true_buffer == true)
-		{
+		if (load_from_true_buffer == true) {
 			k_timer_stop(&load_next_buffer_timer);
 
-//TODO: work out fps
+			/* Calculate wait time (FPS) for interspace generated fames */
 			uptimes[current_uptime++] = (uint32_t)k_uptime_ticks();
 
 #if 1
-if (current_uptime > 2) {
-if (((uptimes[current_uptime - 2] - uptimes[current_uptime - 1]) / CONFIG_SYS_CLOCK_TICKS_PER_SEC) > 3)
-{
-//Large time difference likely because LEDs were turned off, clear previous entries
-memmove(uptimes, &uptimes[current_uptime - 1], (sizeof(uptimes[0]) * (ARRAY_SIZE(uptimes) - (current_uptime - 1))));
-current_uptime = 1;
-wait_time = 25000;
-}
-}
+			if (current_uptime >= 2) {
+				if (uptimes[current_uptime - 2] > uptimes[current_uptime - 1]) {
+					/* Wraparound */
+					current_uptime = 0;
+				} else if (((uptimes[current_uptime - 1] - uptimes[current_uptime - 2]) / CONFIG_SYS_CLOCK_TICKS_PER_SEC) > 3) {
+					/* Large time difference likely because LEDs were turned off, clear previous entries */
+//					memmove(uptimes, &uptimes[current_uptime - 1], (sizeof(uptimes[0]) * (ARRAY_SIZE(uptimes) - (current_uptime - 1))));
+					uptimes[0] = uptimes[current_uptime - 1];
+					current_uptime = 1;
+					wait_time = 25000;
+				}
+			}
 #endif
 
 			if (current_uptime >= ARRAY_SIZE(uptimes)) {
@@ -258,7 +265,9 @@ wait_time = 25000;
 				current_uptime = 0;
 //822 ticks, / 32768 = 0.025 = 25ms, 1/25 = 40fps
 				wait_time = (total_check * 1000000 / CONFIG_SYS_CLOCK_TICKS_PER_SEC) / 4;
-LOG_ERR("Tick: %d, wait_time: %d", total_check, wait_time);
+#ifdef FPS_DEBUGGING
+				LOG_ERR("Tick: %d, wait_time: %d", total_check, wait_time);
+#endif
 
 				if (wait_time < 5400) {
 					wait_time = 5400;
@@ -356,6 +365,7 @@ LOG_ERR("Tick: %d, wait_time: %d", total_check, wait_time);
 //k_timer_start(&load_next_buffer_timer, K_USEC(6230), K_USEC(6230));
 k_timer_start(&load_next_buffer_timer, K_USEC(wait_time), K_USEC(wait_time));
 
+//TODO: optimisation of moving update to separate thread, generate first set of pixel data, call update, then generate the other 2
 			rc = led_strip_update_rgb(led_strip, pixels2, led_count);
 #ifdef CALL_DEBUGGING
 ++output1;
@@ -407,7 +417,6 @@ void heap_debug()
 		struct sys_memory_stats heap_stats;
 		uint32_t heap_total_size;
 		int rc;
-		uint8_t key_size;
 
 		rc = sys_heap_runtime_stats_get(heap[i], &heap_stats);
 
